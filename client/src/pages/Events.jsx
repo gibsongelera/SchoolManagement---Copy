@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { eventsAPI, categoriesAPI } from '../services/api';
 import { Calendar, MapPin, Clock, Users, Search, Filter, ChevronDown, Grid, List } from 'lucide-react';
 import { format } from 'date-fns';
+import toast from 'react-hot-toast';
 
 const Events = () => {
   const [events, setEvents] = useState([]);
@@ -22,7 +23,12 @@ const Events = () => {
   }, []);
 
   useEffect(() => {
-    loadEvents();
+    // Debounce search to avoid excessive API calls
+    const timeoutId = setTimeout(() => {
+      loadEvents();
+    }, filters.search ? 500 : 0);
+
+    return () => clearTimeout(timeoutId);
   }, [filters, pagination.page]);
 
   const loadCategories = async () => {
@@ -58,6 +64,8 @@ const Events = () => {
       });
     } catch (error) {
       console.error('Error loading events:', error);
+      toast.error('Failed to load events. Please try again.');
+      setEvents([]);
     } finally {
       setLoading(false);
     }
@@ -65,8 +73,9 @@ const Events = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
+    // Reset to page 1 when searching
     setPagination(prev => ({ ...prev, page: 1 }));
-    loadEvents();
+    // loadEvents is already called by useEffect when filters change
   };
 
   const getStatusBadge = (status) => {
@@ -113,7 +122,10 @@ const Events = () => {
               <select
                 className="form-select"
                 value={filters.category}
-                onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+                onChange={(e) => {
+                  setFilters({ ...filters, category: e.target.value });
+                  setPagination(prev => ({ ...prev, page: 1 }));
+                }}
               >
                 <option value="">All Categories</option>
                 {categories.map(cat => (
@@ -127,7 +139,10 @@ const Events = () => {
                 <input
                   type="checkbox"
                   checked={filters.upcoming}
-                  onChange={(e) => setFilters({ ...filters, upcoming: e.target.checked })}
+                  onChange={(e) => {
+                    setFilters({ ...filters, upcoming: e.target.checked });
+                    setPagination(prev => ({ ...prev, page: 1 }));
+                  }}
                 />
                 <span>Upcoming only</span>
               </label>

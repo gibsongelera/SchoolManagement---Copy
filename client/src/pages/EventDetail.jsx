@@ -21,21 +21,33 @@ const EventDetail = () => {
   const [feedback, setFeedback] = useState({ rating: 5, comments: '', is_anonymous: false });
 
   useEffect(() => {
+    let isMounted = true;
+    
+    const loadEvent = async () => {
+      try {
+        const response = await eventsAPI.getOne(id);
+        if (isMounted) {
+          setEvent(response.data.data);
+        }
+      } catch (error) {
+        if (isMounted) {
+          console.error('Error loading event:', error);
+          toast.error('Event not found');
+          navigate('/events');
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+    
     loadEvent();
-  }, [id]);
-
-  const loadEvent = async () => {
-    try {
-      const response = await eventsAPI.getOne(id);
-      setEvent(response.data.data);
-    } catch (error) {
-      console.error('Error loading event:', error);
-      toast.error('Event not found');
-      navigate('/events');
-    } finally {
-      setLoading(false);
-    }
-  };
+    
+    return () => {
+      isMounted = false;
+    };
+  }, [id, navigate]);
 
   const handleRegister = async () => {
     if (!isAuthenticated) {
