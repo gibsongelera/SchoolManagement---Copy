@@ -17,6 +17,7 @@ const EventDetail = () => {
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
   const [feedback, setFeedback] = useState({ rating: 5, comments: '', is_anonymous: false });
 
@@ -67,6 +68,51 @@ const EventDetail = () => {
       toast.error(error.response?.data?.message || 'Failed to cancel');
     } finally {
       setRegistering(false);
+    }
+  };
+
+  const handleShareEvent = async () => {
+    if (!event || sharing) return;
+
+    const hasWindow = typeof window !== 'undefined';
+    const shareUrl = hasWindow ? window.location.href : '';
+    const fallbackUrl = hasWindow ? `${window.location.origin}/events/${event.id}` : '';
+    const resolvedUrl = shareUrl || fallbackUrl;
+
+    const shareData = {
+      title: event.title,
+      text: event.description?.slice(0, 120) || 'Check out this campus event!',
+      url: resolvedUrl
+    };
+
+    try {
+      setSharing(true);
+
+      if (typeof navigator !== 'undefined' && navigator.share) {
+        await navigator.share(shareData);
+        toast.success('Sharing options opened');
+        return;
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText && resolvedUrl) {
+        await navigator.clipboard.writeText(resolvedUrl);
+      } else if (resolvedUrl && hasWindow) {
+        const tempInput = document.createElement('input');
+        tempInput.value = resolvedUrl;
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      } else {
+        throw new Error('No share target available');
+      }
+
+      toast.success('Event link copied to clipboard');
+    } catch (error) {
+      console.error('Share failed:', error);
+      toast.error('Unable to share event. Please try again.');
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -166,7 +212,14 @@ const EventDetail = () => {
                   )}
                 </div>
                 <div className="event-actions">
-                  <button className="btn-icon" title="Share">
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    title="Share event"
+                    aria-label="Share event link"
+                    onClick={handleShareEvent}
+                    disabled={sharing}
+                  >
                     <Share2 size={20} />
                   </button>
                 </div>
@@ -387,7 +440,7 @@ const EventDetail = () => {
           <div className="modal-content" onClick={e => e.stopPropagation()}>
             <div className="modal-header">
               <h3>Rate This Event</h3>
-              <button className="btn-close" onClick={() => setShowFeedbackModal(false)}>
+              <button type="button" className="btn-close" onClick={() => setShowFeedbackModal(false)}>
                 <X size={20} />
               </button>
             </div>
@@ -548,6 +601,11 @@ const EventDetail = () => {
         .event-actions {
           display: flex;
           gap: 8px;
+        }
+        
+        .event-actions .btn-icon:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
         }
         
         .event-meta {
