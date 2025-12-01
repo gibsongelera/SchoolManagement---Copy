@@ -1,8 +1,23 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { eventsAPI, categoriesAPI } from '../services/api';
 import { Calendar, MapPin, Clock, Users, Search, Filter, ChevronDown, Grid, List } from 'lucide-react';
 import { format } from 'date-fns';
+
+// Debounce hook for search optimization
+const useDebounce = (value, delay) => {
+  const [debouncedValue, setDebouncedValue] = useState(value);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedValue(value);
+    }, delay);
+
+    return () => clearTimeout(handler);
+  }, [value, delay]);
+
+  return debouncedValue;
+};
 
 const Events = () => {
   const [events, setEvents] = useState([]);
@@ -16,14 +31,26 @@ const Events = () => {
     status: '',
     upcoming: false
   });
+  
+  // Debounce search term to prevent excessive API calls
+  const debouncedSearch = useDebounce(filters.search, 300);
+  const isFirstMount = useRef(true);
 
   useEffect(() => {
     loadCategories();
   }, []);
 
+  // Load events when filters or page changes (using debounced search)
   useEffect(() => {
+    // Skip on first mount to prevent double load
+    if (isFirstMount.current) {
+      isFirstMount.current = false;
+      loadEvents();
+      return;
+    }
+    
     loadEvents();
-  }, [filters, pagination.page]);
+  }, [debouncedSearch, filters.category, filters.upcoming, pagination.page]);
 
   const loadCategories = async () => {
     try {
@@ -65,9 +92,19 @@ const Events = () => {
 
   const handleSearch = (e) => {
     e.preventDefault();
-    setPagination(prev => ({ ...prev, page: 1 }));
+    // Reset to first page - the useEffect will handle loading
+    if (pagination.page !== 1) {
+      setPagination(prev => ({ ...prev, page: 1 }));
+    }
+    // Force reload for immediate search
     loadEvents();
   };
+
+  // Handle filter changes and reset to page 1
+  const handleFilterChange = useCallback((key, value) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+    setPagination(prev => ({ ...prev, page: 1 }));
+  }, []);
 
   const getStatusBadge = (status) => {
     const badges = {
@@ -113,7 +150,7 @@ const Events = () => {
               <select
                 className="form-select"
                 value={filters.category}
-                onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+                onChange={(e) => handleFilterChange('category', e.target.value)}
               >
                 <option value="">All Categories</option>
                 {categories.map(cat => (
@@ -127,7 +164,7 @@ const Events = () => {
                 <input
                   type="checkbox"
                   checked={filters.upcoming}
-                  onChange={(e) => setFilters({ ...filters, upcoming: e.target.checked })}
+                  onChange={(e) => handleFilterChange('upcoming', e.target.checked)}
                 />
                 <span>Upcoming only</span>
               </label>

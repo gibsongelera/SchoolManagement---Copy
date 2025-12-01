@@ -36,7 +36,6 @@ const Navbar = () => {
   const navLinks = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/events', label: 'Events', icon: Calendar },
-    { to: '/calendar', label: 'Calendar', icon: Calendar },
     { to: '/leaderboard', label: 'Leaderboard', icon: Trophy },
   ];
 

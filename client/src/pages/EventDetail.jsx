@@ -18,10 +18,13 @@ const EventDetail = () => {
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const [feedback, setFeedback] = useState({ rating: 5, comments: '', is_anonymous: false });
 
   useEffect(() => {
-    loadEvent();
+    if (id) {
+      loadEvent();
+    }
   }, [id]);
 
   const loadEvent = async () => {
@@ -56,8 +59,7 @@ const EventDetail = () => {
   };
 
   const handleCancelRegistration = async () => {
-    if (!confirm('Are you sure you want to cancel your registration?')) return;
-
+    setShowCancelModal(false);
     setRegistering(true);
     try {
       await eventsAPI.cancelRegistration(id);
@@ -67,6 +69,34 @@ const EventDetail = () => {
       toast.error(error.response?.data?.message || 'Failed to cancel');
     } finally {
       setRegistering(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareData = {
+      title: event?.title,
+      text: `Check out this event: ${event?.title}`,
+      url: window.location.href
+    };
+
+    try {
+      if (navigator.share && navigator.canShare(shareData)) {
+        await navigator.share(shareData);
+      } else {
+        // Fallback: Copy to clipboard
+        await navigator.clipboard.writeText(window.location.href);
+        toast.success('Event link copied to clipboard!');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') {
+        // User didn't cancel, try clipboard fallback
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          toast.success('Event link copied to clipboard!');
+        } catch {
+          toast.error('Unable to share');
+        }
+      }
     }
   };
 
@@ -166,7 +196,7 @@ const EventDetail = () => {
                   )}
                 </div>
                 <div className="event-actions">
-                  <button className="btn-icon" title="Share">
+                  <button className="btn-icon" title="Share" onClick={handleShare}>
                     <Share2 size={20} />
                   </button>
                 </div>
@@ -262,7 +292,7 @@ const EventDetail = () => {
                   {!hasAttended && event.status !== 'completed' && (
                     <button 
                       className="btn btn-outline-danger w-100 mt-3"
-                      onClick={handleCancelRegistration}
+                      onClick={() => setShowCancelModal(true)}
                       disabled={registering}
                     >
                       Cancel Registration
@@ -380,6 +410,44 @@ const EventDetail = () => {
           </div>
         </div>
       </div>
+
+      {/* Cancel Registration Modal */}
+      {showCancelModal && (
+        <div className="modal-overlay" onClick={() => setShowCancelModal(false)}>
+          <div className="modal-content modal-confirm" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Cancel Registration</h3>
+              <button className="btn-close" onClick={() => setShowCancelModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="confirm-icon">
+                <AlertCircle size={48} />
+              </div>
+              <p className="confirm-text">
+                Are you sure you want to cancel your registration for <strong>{event?.title}</strong>?
+              </p>
+              <p className="confirm-subtext">
+                You may lose your spot and any points earned from registering.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button type="button" className="btn btn-ghost" onClick={() => setShowCancelModal(false)}>
+                Keep Registration
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-danger"
+                onClick={handleCancelRegistration}
+                disabled={registering}
+              >
+                {registering ? 'Cancelling...' : 'Yes, Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Feedback Modal */}
       {showFeedbackModal && (
@@ -888,6 +956,50 @@ const EventDetail = () => {
           .event-header h1 {
             font-size: 1.5rem;
           }
+        }
+        
+        /* Confirm Modal Styles */
+        .modal-confirm {
+          max-width: 400px;
+          text-align: center;
+        }
+        
+        .confirm-icon {
+          color: var(--warning);
+          margin-bottom: 16px;
+        }
+        
+        .confirm-text {
+          font-size: 1rem;
+          color: var(--text-primary);
+          margin-bottom: 8px;
+        }
+        
+        .confirm-subtext {
+          font-size: 0.9rem;
+          color: var(--text-muted);
+        }
+        
+        .btn-danger {
+          background: var(--danger);
+          border: none;
+          color: white;
+          padding: 10px 24px;
+          border-radius: var(--radius-md);
+          font-weight: 500;
+          cursor: pointer;
+          transition: all var(--transition-fast);
+        }
+        
+        .btn-danger:hover {
+          background: #dc2626;
+          transform: translateY(-1px);
+        }
+        
+        .btn-danger:disabled {
+          opacity: 0.6;
+          cursor: not-allowed;
+          transform: none;
         }
       `}</style>
     </div>

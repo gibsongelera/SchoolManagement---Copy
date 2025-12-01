@@ -11,12 +11,32 @@ function setCorsHeaders() {
     header_remove('Access-Control-Allow-Headers');
     header_remove('Access-Control-Allow-Credentials');
     
-    // Set CORS headers
-    header("Access-Control-Allow-Origin: http://localhost:5173");
+    // Get allowed origins from environment or use defaults
+    $allowedOrigins = [
+        'http://localhost:5173',
+        'http://localhost:3000',
+        defined('CLIENT_URL') ? CLIENT_URL : ''
+    ];
+    
+    $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
+    
+    // Check if origin is allowed
+    if (in_array($origin, $allowedOrigins)) {
+        header("Access-Control-Allow-Origin: $origin");
+    } else {
+        header("Access-Control-Allow-Origin: http://localhost:5173");
+    }
+    
     header("Access-Control-Allow-Credentials: true");
     header("Access-Control-Max-Age: 86400");
     header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, Accept, Origin");
     header("Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS");
+    
+    // Additional security headers
+    header("X-Content-Type-Options: nosniff");
+    header("X-Frame-Options: DENY");
+    header("X-XSS-Protection: 1; mode=block");
+    header("Referrer-Policy: strict-origin-when-cross-origin");
     
     // Handle preflight requests immediately
     if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {

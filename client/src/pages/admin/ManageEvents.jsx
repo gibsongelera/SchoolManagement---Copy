@@ -1,18 +1,26 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { eventsAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { Plus, Search, Edit, Trash2, Eye, CheckCircle, XCircle, BarChart2 } from 'lucide-react';
+import { Plus, Search, Edit, Trash2, Eye, CheckCircle, XCircle, BarChart2, AlertCircle, X } from 'lucide-react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 
 const ManageEvents = () => {
   const { hasRole } = useAuth();
+  const [searchParams] = useSearchParams();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(searchParams.get('status') || '');
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1 });
+  
+  // Modal states
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showRejectModal, setShowRejectModal] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
+  const [processing, setProcessing] = useState(false);
 
   useEffect(() => { loadEvents(); }, [search, status, pagination.page]);
 
@@ -40,26 +48,48 @@ const ManageEvents = () => {
     }
   };
 
-  const handleReject = async (id) => {
-    const reason = prompt('Enter rejection reason:');
-    if (!reason) return;
+  const openRejectModal = useCallback((event) => {
+    setSelectedEvent(event);
+    setRejectReason('');
+    setShowRejectModal(true);
+  }, []);
+
+  const handleReject = async () => {
+    if (!rejectReason.trim()) {
+      toast.error('Please enter a rejection reason');
+      return;
+    }
+    setProcessing(true);
     try {
-      await eventsAPI.reject(id, reason);
+      await eventsAPI.reject(selectedEvent.id, rejectReason);
       toast.success('Event rejected');
+      setShowRejectModal(false);
+      setSelectedEvent(null);
       loadEvents();
     } catch (error) {
       toast.error('Failed to reject event');
+    } finally {
+      setProcessing(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Are you sure you want to cancel this event?')) return;
+  const openDeleteModal = useCallback((event) => {
+    setSelectedEvent(event);
+    setShowDeleteModal(true);
+  }, []);
+
+  const handleDelete = async () => {
+    setProcessing(true);
     try {
-      await eventsAPI.delete(id);
+      await eventsAPI.delete(selectedEvent.id);
       toast.success('Event cancelled');
+      setShowDeleteModal(false);
+      setSelectedEvent(null);
       loadEvents();
     } catch (error) {
       toast.error('Failed to cancel event');
+    } finally {
+      setProcessing(false);
     }
   };
 
@@ -134,11 +164,11 @@ const ManageEvents = () => {
                           {hasRole(['super_admin']) && event.status === 'pending' && (
                             <>
                               <button className="btn-icon success" onClick={() => handleApprove(event.id)} title="Approve"><CheckCircle size={16} /></button>
-                              <button className="btn-icon danger" onClick={() => handleReject(event.id)} title="Reject"><XCircle size={16} /></button>
+                              <button className="btn-icon danger" onClick={() => openRejectModal(event)} title="Reject"><XCircle size={16} /></button>
                             </>
                           )}
                           {event.status !== 'cancelled' && event.status !== 'completed' && (
-                            <button className="btn-icon danger" onClick={() => handleDelete(event.id)} title="Cancel"><Trash2 size={16} /></button>
+                            <button className="btn-icon danger" onClick={() => openDeleteModal(event)} title="Cancel"><Trash2 size={16} /></button>
                           )}
                         </div>
                       </td>
@@ -163,6 +193,61 @@ const ManageEvents = () => {
           </div>
         )}
       </div>
+      {/* Delete Confirmation Modal */}
+      {showDeleteModal && selectedEvent && (
+        <div className="modal-overlay" onClick={() => setShowDeleteModal(false)}>
+          <div className="modal-content modal-confirm" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Cancel Event</h3>
+              <button className="btn-close" onClick={() => setShowDeleteModal(false)}><X size={20} /></button>
+            </div>
+            <div className="modal-body">
+              <div className="confirm-icon"><AlertCircle size={48} /></div>
+              <p className="confirm-text">Are you sure you want to cancel <strong>{selectedEvent.title}</strong>?</p>
+              <p className="confirm-subtext">All registered participants will be notified.</p>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" onClick={() => setShowDeleteModal(false)}>Keep Event</button>
+              <button className="btn btn-danger" onClick={handleDelete} disabled={processing}>
+                {processing ? 'Cancelling...' : 'Yes, Cancel Event'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Modal */}
+      {showRejectModal && selectedEvent && (
+        <div className="modal-overlay" onClick={() => setShowRejectModal(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Reject Event</h3>
+              <button className="btn-close" onClick={() => setShowRejectModal(false)}><X size={20} /></button>
+            </div>
+            <div className="modal-body">
+              <p className="reject-event-title">Rejecting: <strong>{selectedEvent.title}</strong></p>
+              <div className="form-group">
+                <label className="form-label">Rejection Reason *</label>
+                <textarea
+                  className="form-control"
+                  rows={4}
+                  placeholder="Please provide a reason for rejection..."
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" onClick={() => setShowRejectModal(false)}>Cancel</button>
+              <button className="btn btn-danger" onClick={handleReject} disabled={processing || !rejectReason.trim()}>
+                {processing ? 'Rejecting...' : 'Reject Event'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <style>{`
         .manage-events-page { min-height: calc(100vh - 70px); }
         .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
@@ -188,6 +273,22 @@ const ManageEvents = () => {
         .pagination { display: flex; justify-content: center; align-items: center; gap: 16px; margin-top: 24px; }
         .empty-state { text-align: center; padding: 60px 20px; }
         .loading-state { display: flex; justify-content: center; padding: 60px; }
+        
+        /* Modal Styles */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 20px; }
+        .modal-content { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius-xl); width: 100%; max-width: 480px; animation: slideUp 0.3s ease; }
+        .modal-confirm { max-width: 400px; text-align: center; }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; padding: 20px 24px; border-bottom: 1px solid var(--border-color); }
+        .modal-header h3 { margin: 0; }
+        .btn-close { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; }
+        .modal-body { padding: 24px; }
+        .modal-footer { display: flex; justify-content: flex-end; gap: 12px; padding: 20px 24px; border-top: 1px solid var(--border-color); }
+        .confirm-icon { color: var(--warning); margin-bottom: 16px; }
+        .confirm-text { font-size: 1rem; color: var(--text-primary); margin-bottom: 8px; }
+        .confirm-subtext { font-size: 0.9rem; color: var(--text-muted); }
+        .reject-event-title { margin-bottom: 16px; color: var(--text-secondary); }
+        
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         @media (max-width: 768px) { .filters-section { flex-direction: column; } .filters-section .form-select { width: 100%; } .table { font-size: 0.85rem; } }
       `}</style>
     </div>

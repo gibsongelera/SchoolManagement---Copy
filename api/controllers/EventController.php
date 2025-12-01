@@ -40,12 +40,14 @@ class EventController {
             $where[] = "e.is_public = 1";
             $where[] = "e.status = 'approved'";
         } elseif ($status) {
+            // Filter by specific status if provided
             $where[] = "e.status = ?";
             $params[] = $status;
-        } elseif (!$currentUser || $currentUser['role'] === ROLE_STUDENT) {
-            // Students only see approved events
+        } elseif ($currentUser['role'] === ROLE_STUDENT) {
+            // Students only see approved, ongoing, or completed events
             $where[] = "e.status IN ('approved', 'ongoing', 'completed')";
         }
+        // Admins and faculty can see all statuses if no filter specified
 
         if ($search) {
             $where[] = "(e.title LIKE ? OR e.description LIKE ? OR e.location LIKE ?)";

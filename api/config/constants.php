@@ -12,7 +12,9 @@ define('API_URL', APP_URL . '/api');
 define('CLIENT_URL', 'http://localhost:5173');
 
 // JWT Configuration
-define('JWT_SECRET', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30');
+// SECURITY NOTE: In production, use environment variable: getenv('JWT_SECRET')
+// Generate a new secret with: openssl rand -base64 64
+define('JWT_SECRET', getenv('JWT_SECRET') ?: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30');
 define('JWT_ALGORITHM', 'HS256');
 define('JWT_EXPIRY', 86400); // 24 hours in seconds
 define('JWT_REFRESH_EXPIRY', 604800); // 7 days in seconds

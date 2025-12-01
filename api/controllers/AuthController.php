@@ -368,8 +368,8 @@ class AuthController {
             $stmt->execute([$token, $expires, $user['id']]);
 
             // TODO: Send email with reset link
-            // For now, just log the token
-            error_log("Password reset token for {$user['email']}: $token");
+            // In production, this should send an email instead of logging
+            // The token is stored in the database and will be used when user clicks the reset link
         }
 
         Response::success(null, 'If your email exists in our system, you will receive a password reset link');

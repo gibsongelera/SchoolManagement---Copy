@@ -2,12 +2,38 @@ import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost/SchoolManagement/api';
 
+// Retry configuration
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 1000;
+const RETRYABLE_STATUS_CODES = [408, 429, 500, 502, 503, 504];
+
 const api = axios.create({
   baseURL: API_URL,
   headers: {
     'Content-Type': 'application/json'
-  }
+  },
+  timeout: 30000 // 30 second timeout
 });
+
+// Helper function to delay execution
+const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Helper to check if request should be retried
+const shouldRetry = (error, retryCount) => {
+  if (retryCount >= MAX_RETRIES) return false;
+  
+  // Don't retry on client errors (except specific ones)
+  if (error.response?.status && error.response.status >= 400 && error.response.status < 500) {
+    return RETRYABLE_STATUS_CODES.includes(error.response.status);
+  }
+  
+  // Retry on network errors
+  if (!error.response && error.code !== 'ECONNABORTED') {
+    return true;
+  }
+  
+  return RETRYABLE_STATUS_CODES.includes(error.response?.status);
+};
 
 // Request interceptor to add auth token
 api.interceptors.request.use(
@@ -16,6 +42,8 @@ api.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    // Initialize retry count
+    config._retryCount = config._retryCount || 0;
     return config;
   },
   (error) => {
@@ -23,11 +51,28 @@ api.interceptors.request.use(
   }
 );
 
-// Response interceptor to handle token refresh
+// Response interceptor to handle token refresh and retries
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+
+    // Handle network errors with better messaging
+    if (!error.response) {
+      if (error.code === 'ECONNABORTED') {
+        error.message = 'Request timed out. Please try again.';
+      } else {
+        error.message = 'Network error. Please check your connection.';
+      }
+    }
+
+    // Retry logic for transient errors
+    if (shouldRetry(error, originalRequest._retryCount)) {
+      originalRequest._retryCount += 1;
+      const delayTime = RETRY_DELAY * Math.pow(2, originalRequest._retryCount - 1);
+      await delay(delayTime);
+      return api(originalRequest);
+    }
 
     // If 401 and we haven't tried to refresh yet
     if (error.response?.status === 401 && !originalRequest._retry) {
@@ -50,7 +95,10 @@ api.interceptors.response.use(
           // Refresh failed, logout user
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
-          window.location.href = '/login';
+          // Only redirect if not already on login page
+          if (!window.location.pathname.includes('/login')) {
+            window.location.href = '/login';
+          }
           return Promise.reject(refreshError);
         }
       }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { eventsAPI, leaderboardAPI } from '../services/api';
+import { eventsAPI, leaderboardAPI, analyticsAPI } from '../services/api';
 import { Calendar, Users, Trophy, QrCode, Award, ArrowRight, MapPin, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -8,6 +8,7 @@ const Home = () => {
   const [upcomingEvents, setUpcomingEvents] = useState([]);
   const [topUsers, setTopUsers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [stats, setStats] = useState({
     totalEvents: 0,
     totalUsers: 0,
@@ -20,6 +21,7 @@ const Home = () => {
 
   const loadData = async () => {
     try {
+      // Load events and leaderboard in parallel
       const [eventsRes, leaderboardRes] = await Promise.all([
         eventsAPI.getAll({ upcoming: true, limit: 6 }),
         leaderboardAPI.get('all', { limit: 5 })
@@ -28,14 +30,29 @@ const Home = () => {
       setUpcomingEvents(eventsRes.data.data || []);
       setTopUsers(leaderboardRes.data.data?.leaderboard || []);
       
-      // Set mock stats for now
-      setStats({
-        totalEvents: eventsRes.data.pagination?.total || 50,
-        totalUsers: 1200,
-        totalAttendance: 8500
-      });
+      // Try to get real analytics stats
+      try {
+        const analyticsRes = await analyticsAPI.overview();
+        if (analyticsRes.data?.data) {
+          const { total_events, total_users, total_attendance } = analyticsRes.data.data;
+          setStats({
+            totalEvents: total_events || eventsRes.data.pagination?.total || 0,
+            totalUsers: total_users || 0,
+            totalAttendance: total_attendance || 0
+          });
+        }
+      } catch (analyticsError) {
+        // Fallback to events count from pagination if analytics fails
+        setStats({
+          totalEvents: eventsRes.data.pagination?.total || 0,
+          totalUsers: 0,
+          totalAttendance: 0
+        });
+      }
+      setStatsLoading(false);
     } catch (error) {
       console.error('Error loading home data:', error);
+      setStatsLoading(false);
     } finally {
       setLoading(false);
     }
@@ -96,15 +113,21 @@ const Home = () => {
             </div>
             <div className="hero-stats animate-slide-up stagger-3">
               <div className="stat-item">
-                <span className="stat-value">{stats.totalEvents}+</span>
+                <span className="stat-value">
+                  {statsLoading ? '...' : (stats.totalEvents > 0 ? `${stats.totalEvents}+` : '—')}
+                </span>
                 <span className="stat-label">Events</span>
               </div>
               <div className="stat-item">
-                <span className="stat-value">{stats.totalUsers}+</span>
+                <span className="stat-value">
+                  {statsLoading ? '...' : (stats.totalUsers > 0 ? `${stats.totalUsers}+` : '—')}
+                </span>
                 <span className="stat-label">Users</span>
               </div>
               <div className="stat-item">
-                <span className="stat-value">{stats.totalAttendance}+</span>
+                <span className="stat-value">
+                  {statsLoading ? '...' : (stats.totalAttendance > 0 ? `${stats.totalAttendance}+` : '—')}
+                </span>
                 <span className="stat-label">Attendees</span>
               </div>
             </div>
