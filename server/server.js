@@ -16,8 +16,15 @@ const server = http.createServer(app);
 
 // Configuration
 const PORT = process.env.PORT || 3001;
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key-campus-event-2024';
+const JWT_SECRET = process.env.JWT_SECRET;
 const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+
+if (!JWT_SECRET) {
+  // Fail fast rather than running with an insecure default secret
+  // Configure JWT_SECRET in your environment (e.g. .env file)
+  console.error('JWT_SECRET environment variable is required but not set');
+  process.exit(1);
+}
 
 // Database connection pool
 const pool = mysql.createPool({

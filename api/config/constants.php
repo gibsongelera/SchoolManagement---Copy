@@ -12,7 +12,9 @@ define('API_URL', APP_URL . '/api');
 define('CLIENT_URL', 'http://localhost:5173');
 
 // JWT Configuration
-define('JWT_SECRET', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30');
+// Prefer environment variable for secrets; fall back to a non-production-safe default
+$envJwtSecret = getenv('JWT_SECRET');
+define('JWT_SECRET', $envJwtSecret !== false ? $envJwtSecret : 'change-me-in-production');
 define('JWT_ALGORITHM', 'HS256');
 define('JWT_EXPIRY', 86400); // 24 hours in seconds
 define('JWT_REFRESH_EXPIRY', 604800); // 7 days in seconds

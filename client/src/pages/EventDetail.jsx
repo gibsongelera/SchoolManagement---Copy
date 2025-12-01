@@ -37,6 +37,35 @@ const EventDetail = () => {
     }
   };
 
+  const handleShare = async () => {
+    const shareUrl = window.location.href;
+    const shareData = {
+      title: event?.title || 'Campus Event',
+      text: event?.description
+        ? `${event.title} - ${event.description.substring(0, 140)}...`
+        : 'Check out this campus event',
+      url: shareUrl
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(shareUrl);
+        toast.success('Event link copied to clipboard');
+      } else {
+        // Fallback: prompt for manual copy
+        window.prompt('Copy this link to share the event:', shareUrl);
+      }
+    } catch (error) {
+      // User may cancel share; only show real errors
+      if (error && error.name !== 'AbortError') {
+        console.error('Share failed:', error);
+        toast.error('Unable to share this event right now');
+      }
+    }
+  };
+
   const handleRegister = async () => {
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `/events/${id}` } });
@@ -166,7 +195,12 @@ const EventDetail = () => {
                   )}
                 </div>
                 <div className="event-actions">
-                  <button className="btn-icon" title="Share">
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    title="Share event"
+                    onClick={handleShare}
+                  >
                     <Share2 size={20} />
                   </button>
                 </div>
