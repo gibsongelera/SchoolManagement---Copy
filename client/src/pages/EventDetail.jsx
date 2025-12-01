@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { eventsAPI, feedbackAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   Calendar, MapPin, Clock, Users, Star, ArrowLeft, 
   Share2, Heart, MessageCircle, Award, QrCode, Check,
-  AlertCircle, X, MessageSquare
+  AlertCircle, X, MessageSquare, Copy, Download
 } from 'lucide-react';
-import { format } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import toast from 'react-hot-toast';
 
 const EventDetail = () => {
@@ -18,11 +18,22 @@ const EventDetail = () => {
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
   const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+  const [showCancelModal, setShowCancelModal] = useState(false);
   const [feedback, setFeedback] = useState({ rating: 5, comments: '', is_anonymous: false });
+  const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
     loadEvent();
   }, [id]);
+  
+  // Update current time every minute for QR window check
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 60000); // Update every minute
+    
+    return () => clearInterval(interval);
+  }, []);
 
   const loadEvent = async () => {
     try {
@@ -56,8 +67,7 @@ const EventDetail = () => {
   };
 
   const handleCancelRegistration = async () => {
-    if (!confirm('Are you sure you want to cancel your registration?')) return;
-
+    setShowCancelModal(false);
     setRegistering(true);
     try {
       await eventsAPI.cancelRegistration(id);
@@ -67,6 +77,30 @@ const EventDetail = () => {
       toast.error(error.response?.data?.message || 'Failed to cancel');
     } finally {
       setRegistering(false);
+    }
+  };
+  
+  const handleShare = async () => {
+    const shareData = {
+      title: event?.title,
+      text: `Check out this event: ${event?.title}`,
+      url: window.location.href
+    };
+    
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        // Fallback to clipboard
+        await navigator.clipboard.writeText(window.location.href);
+        toast.success('Link copied to clipboard!');
+      }
+    } catch (error) {
+      // User cancelled or error
+      if (error.name !== 'AbortError') {
+        await navigator.clipboard.writeText(window.location.href);
+        toast.success('Link copied to clipboard!');
+      }
     }
   };
 
@@ -113,13 +147,22 @@ const EventDetail = () => {
   const hasAttended = !!event.user_attendance;
   const canRegister = ['approved', 'ongoing'].includes(event.status) && !isRegistered;
   const canGiveFeedback = hasAttended && !event.user_has_feedback && event.status === 'completed';
-  const now = new Date();
+  
+  // Calculate QR window using reactive currentTime state
   const startDateObj = new Date(event.start_date);
   const endDateObj = new Date(event.end_date);
   const QR_EARLY_MINUTES = 30;
   const qrWindowStart = new Date(startDateObj.getTime() - QR_EARLY_MINUTES * 60 * 1000);
   const qrWindowEnd = endDateObj;
-  const isQrWindow = now >= qrWindowStart && now <= qrWindowEnd;
+  const isQrWindow = currentTime >= qrWindowStart && currentTime <= qrWindowEnd;
+  const qrWindowCountdown = qrWindowStart > currentTime 
+    ? formatDistanceToNow(qrWindowStart, { addSuffix: true })
+    : null;
+  
+  // Calculate spots left
+  const spotsLeft = event.max_participants 
+    ? Math.max(0, event.max_participants - (event.registration_count || 0))
+    : null;
 
   return (
     <div className="event-detail-page">
@@ -166,7 +209,12 @@ const EventDetail = () => {
                   )}
                 </div>
                 <div className="event-actions">
-                  <button className="btn-icon" title="Share">
+                  <button 
+                    className="btn-icon" 
+                    title="Share event" 
+                    onClick={handleShare}
+                    aria-label="Share this event"
+                  >
                     <Share2 size={20} />
                   </button>
                 </div>
@@ -191,9 +239,12 @@ const EventDetail = () => {
                   <Users size={20} />
                   <div>
                     <strong>{event.registration_count || 0} Registered</strong>
-                    {event.max_participants && (
-                      <span>{event.max_participants - (event.registration_count || 0)} spots left</span>
+                    {spotsLeft !== null && (
+                      <span className={spotsLeft <= 5 ? 'spots-warning' : ''}>
+                        {spotsLeft === 0 ? 'Event is full' : `${spotsLeft} spot${spotsLeft !== 1 ? 's' : ''} left`}
+                      </span>
                     )}
+                    {!event.max_participants && <span>Unlimited spots</span>}
                   </div>
                 </div>
                 <div className="meta-item">
@@ -262,7 +313,7 @@ const EventDetail = () => {
                   {!hasAttended && event.status !== 'completed' && (
                     <button 
                       className="btn btn-outline-danger w-100 mt-3"
-                      onClick={handleCancelRegistration}
+                      onClick={() => setShowCancelModal(true)}
                       disabled={registering}
                     >
                       Cancel Registration
@@ -380,6 +431,43 @@ const EventDetail = () => {
           </div>
         </div>
       </div>
+
+      {/* Cancel Registration Modal */}
+      {showCancelModal && (
+        <div className="modal-overlay" onClick={() => setShowCancelModal(false)}>
+          <div className="modal-content modal-sm" onClick={e => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Cancel Registration?</h3>
+              <button className="btn-close" onClick={() => setShowCancelModal(false)}>
+                <X size={20} />
+              </button>
+            </div>
+            <div className="modal-body">
+              <p>Are you sure you want to cancel your registration for this event?</p>
+              <p className="text-muted" style={{ fontSize: '0.9rem' }}>
+                You may lose your spot and will need to register again if available.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button 
+                type="button" 
+                className="btn btn-ghost" 
+                onClick={() => setShowCancelModal(false)}
+              >
+                Keep Registration
+              </button>
+              <button 
+                type="button" 
+                className="btn btn-danger" 
+                onClick={handleCancelRegistration}
+                disabled={registering}
+              >
+                {registering ? 'Cancelling...' : 'Yes, Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Feedback Modal */}
       {showFeedbackModal && (
@@ -798,6 +886,25 @@ const EventDetail = () => {
           width: 100%;
           max-width: 480px;
           animation: slideUp 0.3s ease;
+        }
+        
+        .modal-sm {
+          max-width: 400px;
+        }
+        
+        .btn-danger {
+          background: var(--danger);
+          color: white;
+          border: none;
+        }
+        
+        .btn-danger:hover {
+          background: #dc2626;
+        }
+        
+        .spots-warning {
+          color: var(--warning) !important;
+          font-weight: 500;
         }
         
         .modal-header {

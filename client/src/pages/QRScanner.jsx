@@ -1,30 +1,50 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
 import { attendanceAPI } from '../services/api';
-import { QrCode, Camera, CheckCircle, XCircle, RefreshCw } from 'lucide-react';
+import { QrCode, Camera, CheckCircle, XCircle, RefreshCw, AlertTriangle } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const QRScanner = () => {
   const [scanning, setScanning] = useState(false);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  const [processingQR, setProcessingQR] = useState(false);
   const scannerRef = useRef(null);
   const isMountedRef = useRef(true);
+  const lastScannedRef = useRef(null);
 
   useEffect(() => {
     isMountedRef.current = true;
     
     return () => {
       isMountedRef.current = false;
-      if (scannerRef.current) {
-        scannerRef.current.stop().catch(() => {});
-        scannerRef.current = null;
-      }
+      cleanupScanner();
     };
   }, []);
+  
+  const cleanupScanner = async () => {
+    if (scannerRef.current) {
+      try {
+        const state = scannerRef.current.getState();
+        if (state === Html5QrcodeScannerState.SCANNING) {
+          await scannerRef.current.stop();
+        }
+      } catch (e) {
+        // Ignore cleanup errors
+        console.debug('Scanner cleanup:', e);
+      }
+      scannerRef.current = null;
+    }
+  };
 
   const startScanner = async () => {
     try {
+      setPermissionDenied(false);
+      
+      // Clean up any existing scanner
+      await cleanupScanner();
+      
       // Make sure we have the DOM element
       const qrElement = document.getElementById('qr-reader');
       if (!qrElement) {
@@ -35,48 +55,63 @@ const QRScanner = () => {
       const scanner = new Html5Qrcode('qr-reader');
       scannerRef.current = scanner;
       
+      // Request camera permission first
+      const devices = await Html5Qrcode.getCameras();
+      if (!devices || devices.length === 0) {
+        toast.error('No camera found on this device');
+        return;
+      }
+      
       await scanner.start(
         { facingMode: 'environment' },
-        { fps: 10, qrbox: { width: 250, height: 250 } },
+        { 
+          fps: 10, 
+          qrbox: { width: 250, height: 250 },
+          aspectRatio: 1,
+          disableFlip: false
+        },
         onScanSuccess,
-        () => {}
+        () => {} // Ignore scan failures
       );
       
       if (isMountedRef.current) {
         setScanning(true);
+        lastScannedRef.current = null;
       }
     } catch (error) {
       console.error('Scanner error:', error);
-      toast.error('Failed to start camera. Please check permissions.');
+      
+      if (error.name === 'NotAllowedError' || error.message?.includes('Permission')) {
+        setPermissionDenied(true);
+        toast.error('Camera permission denied. Please allow camera access.');
+      } else if (error.name === 'NotFoundError') {
+        toast.error('No camera found on this device');
+      } else {
+        toast.error('Failed to start camera. Please check permissions.');
+      }
     }
   };
 
   const stopScanner = useCallback(async () => {
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-      } catch (e) {
-        // Ignore stop errors
-      }
-      scannerRef.current = null;
-      if (isMountedRef.current) {
-        setScanning(false);
-      }
+    await cleanupScanner();
+    if (isMountedRef.current) {
+      setScanning(false);
     }
   }, []);
 
   const onScanSuccess = useCallback(async (decodedText) => {
     if (!isMountedRef.current) return;
     
-    // Stop scanner first
-    if (scannerRef.current) {
-      try {
-        await scannerRef.current.stop();
-      } catch (e) {
-        // Ignore
-      }
-      scannerRef.current = null;
+    // Prevent duplicate scans of the same QR code
+    if (processingQR || lastScannedRef.current === decodedText) {
+      return;
     }
+    
+    setProcessingQR(true);
+    lastScannedRef.current = decodedText;
+    
+    // Stop scanner first
+    await cleanupScanner();
     
     if (!isMountedRef.current) return;
     setScanning(false);
@@ -90,19 +125,23 @@ const QRScanner = () => {
       }
     } catch (error) {
       if (isMountedRef.current) {
-        setResult({ success: false, message: error.response?.data?.message || 'Failed to verify QR code' });
-        toast.error(error.response?.data?.message || 'Invalid QR code');
+        const errorMessage = error.response?.data?.message || 'Failed to verify QR code';
+        setResult({ success: false, message: errorMessage });
+        toast.error(errorMessage);
       }
     } finally {
       if (isMountedRef.current) {
         setLoading(false);
+        setProcessingQR(false);
       }
     }
-  }, []);
+  }, [processingQR]);
 
   const resetScanner = useCallback(() => {
     setResult(null);
     setScanning(false);
+    setProcessingQR(false);
+    lastScannedRef.current = null;
   }, []);
 
   return (
@@ -126,7 +165,16 @@ const QRScanner = () => {
               </div>
               
               <div className="scanner-controls">
-                {!scanning ? (
+                {permissionDenied ? (
+                  <div className="permission-denied">
+                    <AlertTriangle size={24} />
+                    <p>Camera access denied</p>
+                    <small>Please enable camera permissions in your browser settings</small>
+                    <button className="btn btn-primary" onClick={startScanner}>
+                      <RefreshCw size={18} /> Try Again
+                    </button>
+                  </div>
+                ) : !scanning ? (
                   <button className="btn btn-primary btn-lg" onClick={startScanner}>
                     <Camera size={20} /> Start Scanner
                   </button>
@@ -184,6 +232,19 @@ const QRScanner = () => {
         .scanner-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; color: var(--text-muted); gap: 16px; }
         .scanner-controls { text-align: center; margin-top: 24px; }
         .scanner-controls .btn { padding: 14px 32px; }
+        .permission-denied {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 12px;
+          padding: 24px;
+          background: rgba(239, 68, 68, 0.1);
+          border-radius: var(--radius-lg);
+          color: var(--danger);
+        }
+        .permission-denied p { margin: 0; font-weight: 600; }
+        .permission-denied small { color: var(--text-muted); }
+        .permission-denied .btn { margin-top: 8px; }
         .result-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: var(--radius-xl); padding: 48px 32px; text-align: center; }
         .result-card.success .result-icon { color: var(--success); }
         .result-card.error .result-icon { color: var(--danger); }

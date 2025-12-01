@@ -4,18 +4,38 @@
  * Campus Event Management System
  */
 
+// Load environment variables from .env file if exists
+$envFile = dirname(__DIR__, 2) . '/.env';
+if (file_exists($envFile)) {
+    $lines = file($envFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    foreach ($lines as $line) {
+        if (strpos(trim($line), '#') === 0) continue;
+        if (strpos($line, '=') !== false) {
+            list($name, $value) = explode('=', $line, 2);
+            $name = trim($name);
+            $value = trim($value, " \t\n\r\0\x0B\"'");
+            if (!array_key_exists($name, $_ENV)) {
+                putenv("$name=$value");
+                $_ENV[$name] = $value;
+            }
+        }
+    }
+}
+
 // Application Settings
 define('APP_NAME', 'Campus Event Management System');
 define('APP_VERSION', '1.0.0');
-define('APP_URL', 'http://localhost/SchoolManagement');
+define('APP_URL', getenv('APP_URL') ?: 'http://localhost/SchoolManagement');
 define('API_URL', APP_URL . '/api');
-define('CLIENT_URL', 'http://localhost:5173');
+define('CLIENT_URL', getenv('CLIENT_URL') ?: 'http://localhost:5173');
 
-// JWT Configuration
-define('JWT_SECRET', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiYWRtaW4iOnRydWUsImlhdCI6MTUxNjIzOTAyMn0.KMUFsIDTnFmyG3nMiGM6H9FNFUROf3wh7SmqJp-QV30');
+// JWT Configuration - Use secure random key or environment variable
+// IMPORTANT: In production, always set JWT_SECRET as environment variable
+$defaultJwtSecret = bin2hex(random_bytes(32)); // Fallback random secret (not persistent)
+define('JWT_SECRET', getenv('JWT_SECRET') ?: $defaultJwtSecret);
 define('JWT_ALGORITHM', 'HS256');
-define('JWT_EXPIRY', 86400); // 24 hours in seconds
-define('JWT_REFRESH_EXPIRY', 604800); // 7 days in seconds
+define('JWT_EXPIRY', (int)(getenv('JWT_EXPIRY') ?: 86400)); // 24 hours in seconds
+define('JWT_REFRESH_EXPIRY', (int)(getenv('JWT_REFRESH_EXPIRY') ?: 604800)); // 7 days in seconds
 
 // File Upload Settings
 define('UPLOAD_PATH', dirname(__DIR__, 2) . '/uploads/');

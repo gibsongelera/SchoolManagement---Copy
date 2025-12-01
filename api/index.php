@@ -17,6 +17,16 @@ require_once __DIR__ . '/config/database.php';
 // Set CORS headers
 setCorsHeaders();
 
+// Apply rate limiting for sensitive endpoints
+$uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if (strpos($uri, '/auth/login') !== false || strpos($uri, '/auth/register') !== false) {
+    // Stricter rate limiting for auth endpoints: 10 requests per minute
+    checkRateLimit(null, 10, 60);
+} else {
+    // General rate limiting: 100 requests per minute
+    checkRateLimit(null, 100, 60);
+}
+
 // Load utilities
 require_once __DIR__ . '/utils/Response.php';
 require_once __DIR__ . '/utils/Validator.php';

@@ -1,29 +1,57 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { eventsAPI, categoriesAPI } from '../services/api';
-import { Calendar, MapPin, Clock, Users, Search, Filter, ChevronDown, Grid, List } from 'lucide-react';
+import { Calendar, MapPin, Clock, Users, Search, Filter, ChevronDown, Grid, List, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
+import toast from 'react-hot-toast';
 
 const Events = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [events, setEvents] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState('grid');
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1 });
+  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+  
+  // Initialize filters from URL params for better UX
   const [filters, setFilters] = useState({
-    search: '',
-    category: '',
-    status: '',
-    upcoming: false
+    search: searchParams.get('search') || '',
+    category: searchParams.get('category') || '',
+    status: searchParams.get('status') || '',
+    upcoming: searchParams.get('upcoming') === 'true'
   });
+  
+  // Debounce timer ref
+  const [searchTimeout, setSearchTimeout] = useState(null);
 
   useEffect(() => {
     loadCategories();
   }, []);
 
+  // Load events when filters or page changes
   useEffect(() => {
     loadEvents();
-  }, [filters, pagination.page]);
+    
+    // Update URL params
+    const params = new URLSearchParams();
+    if (filters.search) params.set('search', filters.search);
+    if (filters.category) params.set('category', filters.category);
+    if (filters.upcoming) params.set('upcoming', 'true');
+    setSearchParams(params, { replace: true });
+  }, [filters.category, filters.upcoming, pagination.page]);
+  
+  // Debounced search
+  useEffect(() => {
+    if (searchTimeout) clearTimeout(searchTimeout);
+    
+    const timeout = setTimeout(() => {
+      loadEvents();
+    }, 300); // 300ms debounce
+    
+    setSearchTimeout(timeout);
+    
+    return () => clearTimeout(timeout);
+  }, [filters.search]);
 
   const loadCategories = async () => {
     try {
@@ -31,10 +59,11 @@ const Events = () => {
       setCategories(response.data.data || []);
     } catch (error) {
       console.error('Error loading categories:', error);
+      toast.error('Failed to load categories');
     }
   };
 
-  const loadEvents = async () => {
+  const loadEvents = useCallback(async () => {
     setLoading(true);
     try {
       const params = {
@@ -52,22 +81,41 @@ const Events = () => {
 
       const response = await eventsAPI.getAll(params);
       setEvents(response.data.data || []);
-      setPagination({
+      setPagination(prev => ({
+        ...prev,
         page: response.data.pagination?.page || 1,
-        totalPages: response.data.pagination?.total_pages || 1
-      });
+        totalPages: response.data.pagination?.total_pages || 1,
+        total: response.data.pagination?.total || 0
+      }));
     } catch (error) {
       console.error('Error loading events:', error);
+      toast.error('Failed to load events');
+      setEvents([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filters, pagination.page]);
 
   const handleSearch = (e) => {
     e.preventDefault();
+    // Reset to page 1 when searching
     setPagination(prev => ({ ...prev, page: 1 }));
-    loadEvents();
   };
+  
+  const handleFilterChange = (key, value) => {
+    setFilters(prev => ({ ...prev, [key]: value }));
+    // Reset to page 1 when filters change
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+  
+  const handleClearFilters = () => {
+    setFilters({ search: '', category: '', status: '', upcoming: false });
+    setPagination(prev => ({ ...prev, page: 1 }));
+  };
+  
+  const hasActiveFilters = useMemo(() => {
+    return filters.search || filters.category || filters.upcoming;
+  }, [filters]);
 
   const getStatusBadge = (status) => {
     const badges = {
@@ -99,12 +147,24 @@ const Events = () => {
                 type="text"
                 placeholder="Search events..."
                 value={filters.search}
-                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                onChange={(e) => handleFilterChange('search', e.target.value)}
                 className="form-control"
+                aria-label="Search events"
               />
+              {filters.search && (
+                <button 
+                  type="button" 
+                  className="clear-search"
+                  onClick={() => handleFilterChange('search', '')}
+                  aria-label="Clear search"
+                >
+                  ×
+                </button>
+              )}
             </div>
-            <button type="submit" className="btn btn-primary">
-              Search
+            <button type="submit" className="btn btn-primary" aria-label="Search">
+              <Search size={18} />
+              <span className="btn-text">Search</span>
             </button>
           </form>
 
@@ -113,7 +173,8 @@ const Events = () => {
               <select
                 className="form-select"
                 value={filters.category}
-                onChange={(e) => setFilters({ ...filters, category: e.target.value })}
+                onChange={(e) => handleFilterChange('category', e.target.value)}
+                aria-label="Filter by category"
               >
                 <option value="">All Categories</option>
                 {categories.map(cat => (
@@ -127,27 +188,50 @@ const Events = () => {
                 <input
                   type="checkbox"
                   checked={filters.upcoming}
-                  onChange={(e) => setFilters({ ...filters, upcoming: e.target.checked })}
+                  onChange={(e) => handleFilterChange('upcoming', e.target.checked)}
+                  aria-label="Show upcoming events only"
                 />
                 <span>Upcoming only</span>
               </label>
             </div>
+            
+            {hasActiveFilters && (
+              <button 
+                className="btn btn-ghost clear-filters"
+                onClick={handleClearFilters}
+                aria-label="Clear all filters"
+              >
+                <RefreshCw size={16} />
+                Clear filters
+              </button>
+            )}
 
             <div className="view-toggle">
               <button
                 className={`toggle-btn ${viewMode === 'grid' ? 'active' : ''}`}
                 onClick={() => setViewMode('grid')}
+                aria-label="Grid view"
+                title="Grid view"
               >
                 <Grid size={18} />
               </button>
               <button
                 className={`toggle-btn ${viewMode === 'list' ? 'active' : ''}`}
                 onClick={() => setViewMode('list')}
+                aria-label="List view"
+                title="List view"
               >
                 <List size={18} />
               </button>
             </div>
           </div>
+          
+          {/* Results count */}
+          {!loading && (
+            <div className="results-info">
+              <span>{pagination.total} event{pagination.total !== 1 ? 's' : ''} found</span>
+            </div>
+          )}
         </div>
 
         {/* Events */}
@@ -296,6 +380,52 @@ const Events = () => {
         
         .search-input-wrapper .form-control {
           padding-left: 48px;
+          padding-right: 40px;
+        }
+        
+        .clear-search {
+          position: absolute;
+          right: 12px;
+          background: none;
+          border: none;
+          color: var(--text-muted);
+          font-size: 1.25rem;
+          cursor: pointer;
+          padding: 4px;
+          line-height: 1;
+          transition: color var(--transition-fast);
+        }
+        
+        .clear-search:hover {
+          color: var(--text-primary);
+        }
+        
+        .btn-text {
+          display: none;
+        }
+        
+        @media (min-width: 576px) {
+          .btn-text {
+            display: inline;
+          }
+        }
+        
+        .clear-filters {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 0.85rem;
+          color: var(--text-muted);
+        }
+        
+        .clear-filters:hover {
+          color: var(--accent-primary);
+        }
+        
+        .results-info {
+          margin-top: 12px;
+          font-size: 0.9rem;
+          color: var(--text-muted);
         }
         
         .filters-row {
