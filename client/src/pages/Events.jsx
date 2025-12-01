@@ -66,7 +66,6 @@ const Events = () => {
   const handleSearch = (e) => {
     e.preventDefault();
     setPagination(prev => ({ ...prev, page: 1 }));
-    loadEvents();
   };
 
   const getStatusBadge = (status) => {

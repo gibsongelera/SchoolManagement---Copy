@@ -19,7 +19,23 @@ const ManageEvents = () => {
   const loadEvents = async () => {
     setLoading(true);
     try {
-      const params = { page: pagination.page, limit: 10, search, status: status || undefined, my_events: !hasRole(['super_admin', 'org_admin']) };
+      const params = {
+        page: pagination.page,
+        limit: 10
+      };
+
+      if (search.trim()) {
+        params.search = search.trim();
+      }
+
+      if (status) {
+        params.status = status;
+      }
+
+      if (!hasRole(['super_admin', 'org_admin'])) {
+        params.my_events = true;
+      }
+
       const response = await eventsAPI.getAll(params);
       setEvents(response.data.data || []);
       setPagination(p => ({ ...p, totalPages: response.data.pagination?.total_pages || 1 }));

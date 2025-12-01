@@ -387,7 +387,7 @@ class EventController {
             Response::forbidden();
         }
 
-        $data = json_decode(file_get_contents('php://input'), true);
+        $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
         $allowedFields = [
             'title', 'description', 'organization_id', 'category_id', 'location', 'venue_details',
@@ -537,7 +537,7 @@ class EventController {
                 }
             }
 
-            $data = json_decode(file_get_contents('php://input'), true);
+            $data = json_decode(file_get_contents('php://input'), true) ?? [];
 
             $stmt = $this->db->prepare("
                 INSERT INTO event_registrations (event_id, user_id, status, registration_notes)

@@ -52,25 +52,45 @@ const connectedUsers = new Map();
 const eventRooms = new Map();
 
 // Middleware to authenticate socket connections
-io.use((socket, next) => {
+io.use(async (socket, next) => {
   const token = socket.handshake.auth.token;
-  
+
   if (!token) {
     return next(new Error('Authentication required'));
   }
 
   try {
     const decoded = jwt.verify(token, JWT_SECRET);
-    socket.user = decoded;
+    const [rows] = await pool.query(
+      `SELECT id, name, email, avatar, role FROM users WHERE id = ? LIMIT 1`,
+      [decoded.user_id]
+    );
+
+    if (!rows || rows.length === 0) {
+      return next(new Error('User not found'));
+    }
+
+    const dbUser = rows[0];
+    socket.user = {
+      ...decoded,
+      name: dbUser.name,
+      email: dbUser.email,
+      avatar: dbUser.avatar,
+      role: dbUser.role
+    };
+
     next();
   } catch (err) {
-    return next(new Error('Invalid token'));
+    console.error('Socket authentication error:', err.message);
+    next(new Error('Invalid token'));
   }
 });
 
 // Socket.io connection handler
 io.on('connection', (socket) => {
   const userId = socket.user.user_id;
+  const userDisplayName = socket.user?.name || socket.user?.email || `User ${userId}`;
+  const userAvatar = socket.user?.avatar || null;
   console.log(`User connected: ${userId} (${socket.id})`);
   
   // Store user connection
@@ -84,6 +104,7 @@ io.on('connection', (socket) => {
 
   // Broadcast online status
   io.emit('user_online', { userId, online: true });
+
 
   // Join event chat room
   socket.on('join_event', async (eventId) => {
@@ -113,7 +134,7 @@ io.on('connection', (socket) => {
       socket.to(roomName).emit('user_joined', {
         eventId,
         userId,
-        userName: socket.user.name
+        userName: userDisplayName
       });
 
       // Send room participant count
@@ -142,7 +163,7 @@ io.on('connection', (socket) => {
       socket.to(roomName).emit('user_left', {
         eventId,
         userId,
-        userName: socket.user.name
+        userName: userDisplayName
       });
 
       // Update participant count
@@ -177,8 +198,8 @@ io.on('connection', (socket) => {
         id: result.insertId,
         event_id: eventId,
         user_id: userId,
-        user_name: socket.user.name,
-        user_avatar: socket.user.avatar,
+        user_name: userDisplayName,
+        user_avatar: userAvatar,
         message,
         created_at: new Date().toISOString()
       };
@@ -198,7 +219,7 @@ io.on('connection', (socket) => {
     const roomName = `event_${eventId}`;
     socket.to(roomName).emit('user_typing', {
       userId,
-      userName: socket.user.name,
+      userName: userDisplayName,
       isTyping: true
     });
   });
@@ -207,7 +228,7 @@ io.on('connection', (socket) => {
     const roomName = `event_${eventId}`;
     socket.to(roomName).emit('user_typing', {
       userId,
-      userName: socket.user.name,
+      userName: userDisplayName,
       isTyping: false
     });
   });
@@ -226,7 +247,7 @@ io.on('connection', (socket) => {
         io.to(`event_${eventId}`).emit('user_left', {
           eventId,
           userId,
-          userName: socket.user.name
+          userName: userDisplayName
         });
         io.to(`event_${eventId}`).emit('room_participants', {
           eventId,

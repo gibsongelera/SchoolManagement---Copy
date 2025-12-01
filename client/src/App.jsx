@@ -1,4 +1,5 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
+import { Suspense, lazy } from 'react';
 import { useAuth } from './context/AuthContext';
 
 // Layouts
@@ -6,34 +7,34 @@ import MainLayout from './layouts/MainLayout';
 import AuthLayout from './layouts/AuthLayout';
 
 // Auth Pages
-import Login from './pages/auth/Login';
-import Register from './pages/auth/Register';
-import ForgotPassword from './pages/auth/ForgotPassword';
+const Login = lazy(() => import('./pages/auth/Login'));
+const Register = lazy(() => import('./pages/auth/Register'));
+const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 
 // Public Pages
-import Home from './pages/Home';
-import Events from './pages/Events';
-import EventDetail from './pages/EventDetail';
-import Calendar from './pages/Calendar';
-import Leaderboard from './pages/Leaderboard';
+const Home = lazy(() => import('./pages/Home'));
+const Events = lazy(() => import('./pages/Events'));
+const EventDetail = lazy(() => import('./pages/EventDetail'));
+const Calendar = lazy(() => import('./pages/Calendar'));
+const Leaderboard = lazy(() => import('./pages/Leaderboard'));
 
 // Protected Pages
-import Dashboard from './pages/Dashboard';
-import Profile from './pages/Profile';
-import MyEvents from './pages/MyEvents';
-import Certificates from './pages/Certificates';
-import Notifications from './pages/Notifications';
-import QRScanner from './pages/QRScanner';
-import EventChatPage from './pages/EventChatPage';
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Profile = lazy(() => import('./pages/Profile'));
+const MyEvents = lazy(() => import('./pages/MyEvents'));
+const Certificates = lazy(() => import('./pages/Certificates'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const QRScanner = lazy(() => import('./pages/QRScanner'));
+const EventChatPage = lazy(() => import('./pages/EventChatPage'));
 
 // Admin Pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import ManageEvents from './pages/admin/ManageEvents';
-import ManageUsers from './pages/admin/ManageUsers';
-import ManageOrganizations from './pages/admin/ManageOrganizations';
-import CreateEvent from './pages/admin/CreateEvent';
-import EventAnalytics from './pages/admin/EventAnalytics';
-import Announcements from './pages/admin/Announcements';
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const ManageEvents = lazy(() => import('./pages/admin/ManageEvents'));
+const ManageUsers = lazy(() => import('./pages/admin/ManageUsers'));
+const ManageOrganizations = lazy(() => import('./pages/admin/ManageOrganizations'));
+const CreateEvent = lazy(() => import('./pages/admin/CreateEvent'));
+const EventAnalytics = lazy(() => import('./pages/admin/EventAnalytics'));
+const Announcements = lazy(() => import('./pages/admin/Announcements'));
 
 // Components
 import ProtectedRoute from './components/ProtectedRoute';
@@ -64,7 +65,8 @@ function App() {
   }
 
   return (
-    <Routes>
+    <Suspense fallback={<LoadingScreen />}>
+      <Routes>
       {/* Auth Routes - Not logged in */}
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<Login />} />
@@ -132,7 +134,8 @@ function App() {
 
       {/* Fallback - Redirect to home */}
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }
 
