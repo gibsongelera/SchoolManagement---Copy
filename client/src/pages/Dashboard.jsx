@@ -27,28 +27,40 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let isMounted = true;
+    
+    const loadDashboardData = async () => {
+      try {
+        const [userRes, eventsRes, badgesRes, notifRes] = await Promise.all([
+          usersAPI.getOne(user.id),
+          eventsAPI.getAll({ upcoming: true, limit: 5 }),
+          usersAPI.getBadges(user.id),
+          notificationsAPI.getAll({ limit: 5 })
+        ]);
+
+        if (isMounted) {
+          setStats(userRes.data.data?.stats);
+          setUpcomingEvents(eventsRes.data.data || []);
+          setRecentBadges(badgesRes.data.data?.slice(0, 4) || []);
+          setNotifications(notifRes.data.data || []);
+        }
+      } catch (error) {
+        if (isMounted) {
+          console.error('Error loading dashboard:', error);
+        }
+      } finally {
+        if (isMounted) {
+          setLoading(false);
+        }
+      }
+    };
+    
     loadDashboardData();
+    
+    return () => {
+      isMounted = false;
+    };
   }, [user]);
-
-  const loadDashboardData = async () => {
-    try {
-      const [userRes, eventsRes, badgesRes, notifRes] = await Promise.all([
-        usersAPI.getOne(user.id),
-        eventsAPI.getAll({ upcoming: true, limit: 5 }),
-        usersAPI.getBadges(user.id),
-        notificationsAPI.getAll({ limit: 5 })
-      ]);
-
-      setStats(userRes.data.data?.stats);
-      setUpcomingEvents(eventsRes.data.data || []);
-      setRecentBadges(badgesRes.data.data?.slice(0, 4) || []);
-      setNotifications(notifRes.data.data || []);
-    } catch (error) {
-      console.error('Error loading dashboard:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return (

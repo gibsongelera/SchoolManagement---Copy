@@ -23,48 +23,93 @@ const CreateEvent = () => {
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
+    
+    const loadFormData = async () => {
+      try {
+        const [catRes, orgRes] = await Promise.all([
+          categoriesAPI.getAll(), 
+          organizationsAPI.getAll()
+        ]);
+        
+        if (isMounted) {
+          setCategories(catRes.data.data || []);
+          setOrganizations(orgRes.data.data || []);
+        }
+      } catch (error) {
+        if (isMounted) {
+          console.error('Error loading form data:', error);
+          toast.error('Failed to load form options');
+        }
+      }
+    };
+
+    const loadEvent = async () => {
+      try {
+        const response = await eventsAPI.getOne(id);
+        const event = response.data.data;
+        
+        if (isMounted) {
+          setFormData({
+            title: event.title, 
+            description: event.description || '', 
+            location: event.location,
+            venue_details: event.venue_details || '', 
+            start_date: event.start_date?.slice(0, 16),
+            end_date: event.end_date?.slice(0, 16), 
+            registration_deadline: event.registration_deadline?.slice(0, 16) || '',
+            max_participants: event.max_participants || '', 
+            category_id: event.category_id || '',
+            organization_id: event.organization_id || '', 
+            points_reward: event.points_reward || 10,
+            is_public: event.is_public, 
+            allow_waitlist: event.allow_waitlist, 
+            image: event.image || ''
+          });
+        }
+      } catch (error) {
+        if (isMounted) {
+          toast.error('Failed to load event');
+          navigate('/admin/events');
+        }
+      }
+    };
+    
     loadFormData();
-    if (isEdit) loadEvent();
-  }, [id]);
-
-  const loadFormData = async () => {
-    try {
-      const [catRes, orgRes] = await Promise.all([categoriesAPI.getAll(), organizationsAPI.getAll()]);
-      setCategories(catRes.data.data || []);
-      setOrganizations(orgRes.data.data || []);
-    } catch (error) {
-      console.error('Error loading form data:', error);
+    if (isEdit) {
+      loadEvent();
     }
-  };
-
-  const loadEvent = async () => {
-    try {
-      const response = await eventsAPI.getOne(id);
-      const event = response.data.data;
-      setFormData({
-        title: event.title, description: event.description || '', location: event.location,
-        venue_details: event.venue_details || '', start_date: event.start_date?.slice(0, 16),
-        end_date: event.end_date?.slice(0, 16), registration_deadline: event.registration_deadline?.slice(0, 16) || '',
-        max_participants: event.max_participants || '', category_id: event.category_id || '',
-        organization_id: event.organization_id || '', points_reward: event.points_reward || 10,
-        is_public: event.is_public, allow_waitlist: event.allow_waitlist, image: event.image || ''
-      });
-    } catch (error) {
-      toast.error('Failed to load event');
-      navigate('/admin/events');
-    }
-  };
+    
+    return () => {
+      isMounted = false;
+    };
+  }, [id, isEdit, navigate]);
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Please upload a valid image file (JPEG, PNG, or WebP)');
+      return;
+    }
+    
+    // Validate file size (max 5MB)
+    const maxSize = 5 * 1024 * 1024;
+    if (file.size > maxSize) {
+      toast.error('Image size must be less than 5MB');
+      return;
+    }
+    
     setUploading(true);
     try {
       const response = await uploadAPI.upload(file, 'event');
       setFormData({ ...formData, image: response.data.data.url });
-      toast.success('Image uploaded');
+      toast.success('Image uploaded successfully');
     } catch (error) {
-      toast.error('Upload failed');
+      toast.error(error.response?.data?.message || 'Upload failed');
     } finally {
       setUploading(false);
     }
@@ -72,11 +117,54 @@ const CreateEvent = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    
+    // Basic validation
+    if (!formData.title.trim()) {
+      toast.error('Event title is required');
+      return;
+    }
+    
+    if (!formData.location.trim()) {
+      toast.error('Event location is required');
+      return;
+    }
+    
+    if (!formData.start_date) {
+      toast.error('Start date is required');
+      return;
+    }
+    
+    if (!formData.end_date) {
+      toast.error('End date is required');
+      return;
+    }
+    
+    // Validate date logic
+    const startDate = new Date(formData.start_date);
+    const endDate = new Date(formData.end_date);
+    
+    if (endDate < startDate) {
+      toast.error('End date must be after start date');
+      return;
+    }
+    
+    if (formData.registration_deadline) {
+      const regDeadline = new Date(formData.registration_deadline);
+      if (regDeadline > startDate) {
+        toast.error('Registration deadline must be before event start');
+        return;
+      }
+    }
+    
     setLoading(true);
     try {
       const data = { ...formData };
+      
+      // Clean up optional fields
       if (!data.max_participants) delete data.max_participants;
       if (!data.registration_deadline) delete data.registration_deadline;
+      if (!data.venue_details) delete data.venue_details;
+      if (!data.description) delete data.description;
       
       if (isEdit) {
         await eventsAPI.update(id, data);
@@ -87,7 +175,16 @@ const CreateEvent = () => {
       }
       navigate('/admin/events');
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to save event');
+      const message = error.response?.data?.message || 'Failed to save event';
+      toast.error(message);
+      
+      // Show validation errors if available
+      if (error.response?.data?.errors) {
+        const errors = error.response.data.errors;
+        Object.keys(errors).forEach(key => {
+          toast.error(errors[key]);
+        });
+      }
     } finally {
       setLoading(false);
     }
